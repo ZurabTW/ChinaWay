@@ -1,5 +1,9 @@
-<title>Trust Way Учёт</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Trust Way · Учёт</title>
 <style>
 /* Layout: one working column (max 1040px). Deals are the centre: a list, then one deal page with its stages, quick money buttons and history. Owner adds Summary, Cash and Settings. */
 :root {
@@ -239,6 +243,7 @@ tr.grp:first-child td { padding-top: 4px; }
   <main id="main"><div class="gate"><h2>Загрузка…</h2><p>Подключаюсь к базе учёта.</p></div></main>
 </div>
 
+<script src="trust-way-local.js"></script>
 <script>
 /* ================================================================== */
 /*  Справочники процесса                                               */
@@ -341,8 +346,8 @@ const EDIT_DAYS = 30;
 /*  Состояние                                                          */
 /* ================================================================== */
 const S = {
-  db: null, user: null, assets: null, myId: null, isOwner: false,
-  dealUids: [], names: {}, orders: new Map(), entries: new Map(), transfers: new Map(),
+  db: null, assets: null, myId: null, isOwner: true,
+  dealUids: [], orders: new Map(), entries: new Map(), transfers: new Map(),
   general: [], exchanges: [], bonus: {}, rates: {},
   tab: null, open: null, month: monthOf(today()),
   list: { filter: "open", q: "", mgr: "all" },
@@ -376,7 +381,7 @@ function newCode() {
   const d = new Date();
   return `TW-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 }
-function nameOf(uid) { if (uid === S.myId) return "Вы"; return S.names[uid] || "Менеджер"; }
+function nameOf(uid) { return uid === S.myId ? "Вы" : "Менеджер"; }
 function setStatus(text, warn) { const el = document.getElementById("status"); if (!text) { el.hidden = true; return; } el.hidden = false; el.className = "notice" + (warn ? " warn" : ""); el.textContent = text; }
 function gate(title, text) { document.getElementById("tabs").hidden = true; document.getElementById("main").innerHTML = `<div class="gate"><h2>${esc(title)}</h2><p>${esc(text)}</p></div>`; }
 
@@ -636,29 +641,14 @@ function canEditEntry(e) {
 /*  Подключение                                                        */
 /* ================================================================== */
 async function boot() {
-  const ns = window.claude;
-  if (!ns || typeof ns.use !== "function") { gate("Откройте страницу в Claude", "Учёт работает внутри Claude, когда вы вошли в свой аккаунт."); return; }
-  const [db, user, assets] = await Promise.all([ns.use("db"), ns.use("user"), ns.use("assets")]);
-  if (!db) { gate("Нет доступа к базе", "Войдите в аккаунт Claude и откройте ссылку снова. Если вы менеджер, попросите владельца выдать вам доступ к этой странице."); return; }
-  S.db = db; S.user = user; S.assets = assets;
-  S.isOwner = (await user?.isOwner()) ?? false;
-  S.myId = (await user?.id()) ?? null;
-  if (!S.myId) { gate("Не удалось определить пользователя", "Войдите в аккаунт Claude и откройте ссылку снова."); return; }
+  const { owner, connect } = window.trustWayLocal;
+  const { db, assets } = await connect("uchet");
+  S.db = db; S.assets = assets; S.myId = owner.id;
+  document.getElementById("who-am-i").textContent = owner.name;
+  const role = document.getElementById("role"); role.hidden = false; role.textContent = "Владелец";
 
-  const me = await user.me();
-  document.getElementById("who-am-i").textContent = me.name || "";
-  const role = document.getElementById("role"); role.hidden = false; role.textContent = S.isOwner ? "Владелец" : "Менеджер";
-
-  try {
-    const ref = db.doc("deals/" + S.myId);
-    const snap = await ref.get();
-    if (!snap.exists) await ref.set({ joinedAt: Date.now() });
-  } catch (e) {
-    if (!S.isOwner) { gate("Доступ только на просмотр", "Чтобы вести сделки, попросите владельца выдать вам доступ с правом вносить изменения."); return; }
-  }
-
-  const timer = setTimeout(() => { if (!S.loaded) setStatus("База пока не отвечает. Данные могут быть неполными, проверьте интернет.", true); }, 10000);
-  const onErr = e => { clearTimeout(timer); setStatus(e?.code === "revoked" ? "Доступ к странице изменился. Обновите её." : "Не удалось загрузить часть данных. Обновите страницу.", true); };
+  const timer = setTimeout(() => { if (!S.loaded) setStatus("Локальная база пока не отвечает.", true); }, 10000);
+  const onErr = () => { S.loaded = false; clearTimeout(timer); setStatus("Не удалось загрузить данные из локальной базы.", true); };
   const loaded = meta => { if (!meta.fromCache && !S.loaded) { S.loaded = true; clearTimeout(timer); setStatus(""); } };
 
   const watched = new Set();
@@ -673,29 +663,18 @@ async function boot() {
 
   db.doc("rates/current").onSnapshot(snap => { S.rates = snap.exists ? { ...snap.data() } : {}; render(); }, onErr);
 
-  if (S.isOwner) {
-    db.collection("deals").onSnapshot(snap => {
-      S.dealUids = snap.docs.map(d => d.id);
-      if (!S.dealUids.includes(S.myId)) S.dealUids.push(S.myId);
-      S.dealUids.forEach(watchUid);
-      refreshNames(); render();
-    }, onErr);
-    db.collection("company/main/general").onSnapshot(snap => { S.general = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
-    db.collection("company/main/exchanges").onSnapshot(snap => { S.exchanges = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
-    db.collection("bonus").onSnapshot(snap => { S.bonus = Object.fromEntries(snap.docs.map(d => [d.id, d.data().percent])); render(); }, onErr);
-  } else {
-    S.dealUids = [S.myId];
-    db.doc("bonus/" + S.myId).onSnapshot(snap => { S.bonus = { [S.myId]: snap.exists ? snap.data().percent : null }; render(); }, () => {});
-  }
+  S.dealUids = [S.myId];
+  db.collection("deals").onSnapshot(snap => {
+    S.dealUids = [...new Set([S.myId, ...snap.docs.map(d => d.id)])];
+    S.dealUids.forEach(watchUid);
+    render();
+  }, onErr);
+  db.collection("company/main/general").onSnapshot(snap => { S.general = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
+  db.collection("company/main/exchanges").onSnapshot(snap => { S.exchanges = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
+  db.collection("bonus").onSnapshot(snap => { S.bonus = Object.fromEntries(snap.docs.map(d => [d.id, d.data().percent])); render(); }, onErr);
 
   S.tab = "deals";
   buildTabs(); bindEvents(); render(true);
-}
-async function refreshNames() {
-  if (!S.user) return;
-  const ps = await S.user.profiles(S.dealUids);
-  S.names = Object.fromEntries(Object.entries(ps).map(([id, p]) => [id, p.name || ""]));
-  render();
 }
 
 /* ================================================================== */
@@ -796,7 +775,7 @@ function newDealForm() {
     <div class="grid">
       <div class="f"><label for="o-client">Имя клиента</label><input id="o-client" data-bind="oform.client" value="${esc(f.client)}" placeholder="Как в CRM" autocomplete="off"></div>
       <div class="f"><label for="o-ccode">Код клиента</label><input id="o-ccode" data-bind="oform.clientCode" value="${esc(f.clientCode || "")}" placeholder="Например: TW-125" autocomplete="off"></div>
-      ${S.isOwner ? `<div class="f"><label for="o-mgr">Менеджер сделки</label><select id="o-mgr" data-bind="oform.mgr">${S.dealUids.map(u => `<option value="${esc(u)}" ${f.mgr === u ? "selected" : ""}>${esc(u === S.myId ? "Вы (владелец)" : nameOf(u))}</option>`).join("")}</select><span class="hint-t">Менеджер появляется здесь после первого входа в учёт.</span></div>` : ""}
+      ${S.dealUids.length > 1 ? `<div class="f"><label for="o-mgr">Менеджер сделки</label><select id="o-mgr" data-bind="oform.mgr">${S.dealUids.map(u => `<option value="${esc(u)}" ${f.mgr === u ? "selected" : ""}>${esc(u === S.myId ? "Вы (владелец)" : nameOf(u))}</option>`).join("")}</select></div>` : ""}
     </div>
     <p class="hint-t" style="margin:0">Сделку заводим, когда клиент согласился и оплатил. Всё остальное о клиенте — в CRM.</p>
     <div class="row"><button class="btn" data-act="save-deal">Создать сделку</button><span id="o-msg" role="status" class="${S.msg?.where === "deal" ? S.msg.cls : ""}">${S.msg?.where === "deal" ? esc(S.msg.text) : ""}</span></div>
@@ -904,7 +883,7 @@ function sectionHtml(o, m, f, key) {
       const editOpen = editRow === r;
       /* Каждая запись пункта — со своей кнопкой «Изменить» */
       const KL = { plan: "поставщик", charge: "клиенту", income: "оплата", expense: "расход" };
-      const ents = r.ents.length ? `<div class="cl-ents">${[...r.ents].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0)).map(e => `<div class="cl-ent${f && f.mode === "edit" && f.id === e.id ? " on" : ""}"><span>${fmtDate(e.date)} · ${REFUND_CATS.includes(e.cat) ? "возврат" : KL[e.kind] || ""} <b>${money(e.amount, e.cur)}</b>${e.kind === "income" && e.method ? ` · ${esc(e.method)}` : ""}</span>${canEditEntry(e) ? `<button type="button" class="link small" data-act="edit-entry" data-ctx="deal" data-key="${esc(e.uid + "/" + e.id)}">Изменить</button>` : ""}</div>`).join("")}</div>` : "";
+      const ents = r.ents.length ? `<div class="cl-ents">${[...r.ents].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0)).map(e => `<div class="cl-ent${f && f.mode === "edit" && f.id === e.id ? " on" : ""}"><div><span>${fmtDate(e.date)} · ${REFUND_CATS.includes(e.cat) ? "возврат" : KL[e.kind] || ""} <b>${money(e.amount, e.cur)}</b>${e.kind === "income" && e.method ? ` · ${esc(e.method)}` : ""}</span>${entryReceipt(e, "deal")}</div>${canEditEntry(e) ? `<button type="button" class="link small" data-act="edit-entry" data-ctx="deal" data-key="${esc(e.uid + "/" + e.id)}">Изменить</button>` : ""}</div>`).join("")}</div>` : "";
       /* Расходы по Москве записаны за наш счёт — можно выставить их клиенту позже */
       const mskBill = r.id === "msk" && r.ents.some(e => e.kind === "expense") && !r.ents.some(e => e.kind === "charge")
         ? ` · <button type="button" class="link small" data-act="open-form" data-v="chargeMsk">Выставить клиенту</button>` : "";
@@ -959,18 +938,20 @@ async function saveSums() {
   if (!f.date) return fail("Укажите дату.");
   const btn = document.getElementById("f-save"); if (btn) btn.disabled = true;
   const col = S.db.collection(`deals/${f.uid}/entries`);
+  const batch = S.db.batch();
   const note = f.note.trim().slice(0, 300);
   try {
     if (sup > 0) {
       const body = { kind: "plan", cat: "Сумма поставщика", amount: r2(sup), cur: "CNY", rate: 1, cny: r2(sup), date: f.date, method: null, note, receipt: null, receiptType: null, updatedAt: Date.now() };
-      if (f.planId) await col.doc(f.planId).update(body); else await col.doc().set({ ...body, orderId: f.orderId, createdBy: S.myId, createdAt: Date.now() });
+      if (f.planId) batch.update(col.doc(f.planId), body); else batch.create(col.doc(), { ...body, orderId: f.orderId, createdBy: S.myId, createdAt: Date.now() });
     }
     if (cli > 0) {
       const body = { kind: "charge", cat: "Товар", amount: r2(cli), cur: f.cur, rate: +rate.toFixed(6), cny: r2(toCny(cli, f.cur, rate)), date: f.date, method: null, note, receipt: null, receiptType: null, updatedAt: Date.now() };
-      if (f.chargeId) await col.doc(f.chargeId).update(body); else await col.doc().set({ ...body, orderId: f.orderId, createdBy: S.myId, createdAt: Date.now() });
+      if (f.chargeId) batch.update(col.doc(f.chargeId), body); else batch.create(col.doc(), { ...body, orderId: f.orderId, createdBy: S.myId, createdAt: Date.now() });
     }
+    await batch.commit();
     S.form = null; S.msg = { where: "entry", cls: "ok", text: `Сохранено: ${[sup > 0 ? `поставщик ${money(sup, "CNY")}` : "", cli > 0 ? `клиенту ${money(cli, f.cur)}` : ""].filter(Boolean).join(", ")}` }; render(true);
-  } catch (err) { fail("Не сохранилось. Проверьте интернет и попробуйте ещё раз."); }
+  } catch (err) { fail("Не сохранилось. Попробуйте ещё раз."); }
   finally { const b2 = document.getElementById("f-save"); if (b2) b2.disabled = false; }
 }
 /* ---------- окно «Доставка до Москвы»: перевозчик + счёт клиенту + оплата клиента ---------- */
@@ -1053,17 +1034,19 @@ function comboForm(f, m) {
       <div class="f"><label for="fc-date">Дата</label><input id="fc-date" type="date" data-bind="form.date" value="${esc(f.date)}"></div>
       <div class="f"><label for="fc-note">Комментарий</label><input id="fc-note" data-bind="form.note" autocomplete="off" value="${esc(f.note)}" placeholder="Например: логист Ли, контейнер 12"></div>
     </div>
-    ${S.assets ? `<div class="f"><label for="f-file">Счёт перевозчика (фото или PDF)</label><input id="f-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" data-act="f-file"></div>` : ""}
+    ${receiptField(f, "Счёт перевозчика (фото или PDF)")}
     <div class="row"><button type="submit" class="btn" id="f-save">Сохранить</button></div>
     <div id="f-msg" role="status" class="${S.msg?.where === "form" ? S.msg.cls : ""}">${S.msg?.where === "form" ? esc(S.msg.text) : ""}</div>
   </form>`;
 }
 async function saveCombo() {
   const f = S.form;
+  if (!f || f.saving) return;
   const fail = t => { S.msg = { where: "form", cls: "err", text: t }; render(true); };
   const m = dealMoney(f.uid, f.orderId);
   const car = num(f.carrier), cli = num(f.client), payA = num(f.payAmount);
   const doPay = f.payOn && payA > 0;
+  if (f.file && !(car > 0)) return fail("Укажите сумму перевозчика, чтобы прикрепить счёт.");
   if (!(car > 0) && !(cli > 0) && !doPay) return fail("Впишите хотя бы одну сумму.");
   const rate = comboRate(f);
   if ((car > 0 || cli > 0) && !(rate > 0)) return fail(`Укажите курс ${CUR[f.cur]} один раз — он нужен для пересчёта в юани.`);
@@ -1081,21 +1064,27 @@ async function saveCombo() {
     payBody = { kind: "income", cat: f.payCat, amount: r2(payA), cur: f.payCur, rate: +pr.toFixed(6), cny: r2(pc), method: f.payMethod, applied: r2(applied), applyCur: pf.inv.cur, receipt: null, receiptType: null };
   }
   const btn = document.getElementById("f-save"); if (btn) btn.disabled = true;
+  f.saving = true;
+  let receipt = null, receiptType = null;
   try {
-    let receipt = null, receiptType = null;
     if (f.file && S.assets && car > 0) {
       try { const up = await S.assets.upload(f.file); receipt = up.id; receiptType = up.contentType; }
       catch (err) { if (btn) btn.disabled = false; return fail(err?.code === "unsupported_type" ? "Такой формат не поддерживается. Прикрепите JPG, PNG или PDF." : "Файл не загрузился. Попробуйте ещё раз или сохраните без него."); }
     }
     const col = S.db.collection(`deals/${f.uid}/entries`);
+    const batch = S.db.batch();
     const base = { orderId: f.orderId, date: f.date, note: f.note.trim().slice(0, 300), createdBy: S.myId, createdAt: Date.now(), updatedAt: Date.now() };
-    if (car > 0) await col.doc().set({ ...base, kind: "expense", cat: "Доставка в Москву", amount: r2(car), cur: f.cur, rate: +rate.toFixed(6), cny: r2(toCny(car, f.cur, rate)), method: f.method, receipt, receiptType });
-    if (cli > 0) await col.doc().set({ ...base, kind: "charge", cat: "Доставка до Москвы", amount: r2(cli), cur: f.cur, rate: +rate.toFixed(6), cny: r2(toCny(cli, f.cur, rate)), method: null, receipt: null, receiptType: null });
-    if (payBody) await col.doc().set({ ...base, ...payBody });
+    if (car > 0) batch.create(col.doc(), { ...base, kind: "expense", cat: "Доставка в Москву", amount: r2(car), cur: f.cur, rate: +rate.toFixed(6), cny: r2(toCny(car, f.cur, rate)), method: f.method, receipt, receiptType });
+    if (cli > 0) batch.create(col.doc(), { ...base, kind: "charge", cat: "Доставка до Москвы", amount: r2(cli), cur: f.cur, rate: +rate.toFixed(6), cny: r2(toCny(cli, f.cur, rate)), method: null, receipt: null, receiptType: null });
+    if (payBody) batch.create(col.doc(), { ...base, ...payBody });
+    await batch.commit();
     const parts = [car > 0 ? `перевозчик ${money(car, f.cur)}` : "", cli > 0 ? `клиенту ${money(cli, f.cur)}` : "", payBody ? `оплата ${money(payA, f.payCur)}` : ""].filter(Boolean).join(", ");
     S.form = null; S.msg = { where: "entry", cls: "ok", text: `Сохранено: доставка до Москвы — ${parts}` }; render(true);
-  } catch (err) { fail("Не сохранилось. Проверьте интернет и попробуйте ещё раз."); }
-  finally { const b2 = document.getElementById("f-save"); if (b2) b2.disabled = false; }
+  } catch (err) {
+    if (receipt) S.assets.delete(receipt).catch(() => {});
+    fail("Не сохранилось. Попробуйте ещё раз.");
+  }
+  finally { f.saving = false; const b2 = document.getElementById("f-save"); if (b2) b2.disabled = false; }
 }
 function editDealForm(o) {
   const f = S.editOrder;
@@ -1152,7 +1141,7 @@ function entryForm(f) {
     </div>
     <div class="f"><label for="f-note">Комментарий</label><input id="f-note" data-bind="form.note" autocomplete="off" value="${esc(f.note)}" placeholder="${f.kind === "income" ? "Например: депозит 50%" : "Например: поставщик Ван, 2 коробки"}"></div>
     ${billBlock(f)}
-    ${showReceipt ? `<div class="f"><label for="f-file">Чек или скриншот оплаты</label>${f.receipt ? `<div class="row"><a class="receipt" href="/_blob/${esc(f.receipt)}" target="_blank" rel="noopener">Прикреплённый чек</a><button type="button" class="link small" data-act="f-drop-receipt">Убрать</button></div>` : ""}<input id="f-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" data-act="f-file"><span class="hint-t">${f.ctx === "deal" ? "Чек увидит менеджер сделки." : "JPG, PNG или PDF."}</span></div>` : ""}
+    ${showReceipt ? receiptField(f, "Чек или скриншот оплаты") : ""}
     <div class="row">
       <button type="submit" class="btn" id="f-save">${f.mode === "edit" ? "Сохранить изменения" : "Сохранить"}</button>
       <span class="small muted" id="f-calc">${calcText(f)}</span>
@@ -1222,20 +1211,55 @@ function recalc(changed) {
   }
   const c = document.getElementById("f-calc"); if (c) c.textContent = calcText(f);
 }
+function receiptLinks(receipt, type, remove = "") {
+  if (!receipt || !S.assets) return "";
+  const url = esc(S.assets.url(receipt));
+  const preview = type?.startsWith("image/") ? `<a class="receipt" href="${url}" target="_blank" rel="noopener"><img class="thumb" src="${url}" alt="" loading="lazy">Просмотр</a>` : "";
+  return `<div class="row">${preview}<a class="receipt" href="${url}" download>Скачать</a>${remove}</div>`;
+}
+function entryReceipt(e, ctx) {
+  if (!e.receipt) return "";
+  const remove = (e === S.form || canEditEntry(e))
+    ? `<button type="button" class="link small" data-act="delete-receipt" data-ctx="${ctx}" data-key="${esc((e.uid || "") + "/" + e.id)}" data-receipt="${esc(e.receipt)}">Удалить файл</button>`
+    : "";
+  return receiptLinks(e.receipt, e.receiptType, remove);
+}
+function receiptField(f, label) {
+  if (!S.assets) return "";
+  if (f.receipt) return `<div class="f"><span class="hint-t">${label}</span>${entryReceipt(f, f.ctx)}</div>`;
+  if (f.file) return `<div class="f"><span class="hint-t">${label}</span><div class="row"><span style="overflow-wrap:anywhere">${esc(f.file.name)}</span><button type="button" class="link small" data-act="f-drop-file">Убрать файл</button></div></div>`;
+  return `<div class="f"><label for="f-file">${label}</label><input id="f-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" data-act="f-file"><span class="hint-t">JPG, PNG, WebP или PDF.</span></div>`;
+}
+async function deleteReceipt(b) {
+  const { ctx, receipt } = b.dataset;
+  const [uid, id] = b.dataset.key.split("/");
+  const f = S.form?.id === id && S.form.ctx === ctx && (ctx === "general" || S.form.uid === uid) ? S.form : null;
+  if (f?.saving || b.disabled) return;
+  b.disabled = true;
+  const col = ctx === "general" ? "company/main/general" : `deals/${uid}/entries`;
+  try {
+    await S.db.doc(`${col}/${id}`).update({ receipt: null, receiptType: null }, { receipt });
+    if (f?.receipt === receipt) { f.receipt = null; f.receiptType = null; }
+    S.msg = { where: "entry", cls: "ok", text: "Файл удалён" };
+    S.assets.delete(receipt).catch(() => {});
+  } catch {
+    S.msg = { where: "entry", cls: "err", text: "Не удалось удалить файл. Попробуйте ещё раз." };
+  }
+  render(true);
+}
 function histRow(e, ctx) {
   const title = e.kind === "exchange" ? `${WALLET[e.toWallet || legacyTo(e)].where === "cn" && WALLET[e.fromWallet || legacyFrom(e)].where === "ru" ? "Отправка в Китай" : sameMoney(e.fromCur, e.toCur) ? "Перевод" : "Обмен"}` : (KIND_TITLE[e.kind] || "");
   const detail = e.kind === "exchange"
     ? `${esc(WALLET[e.fromWallet || legacyFrom(e)].name)}: ${money(e.fromAmount, e.fromCur)} → ${esc(WALLET[e.toWallet || legacyTo(e)].name)}: ${money(e.toAmount, e.toCur)} · ${esc(xInfo(e.fromCur, e.fromAmount, e.toCur, e.toAmount))}${e.note ? " · " + esc(e.note) : ""}`
     : `${esc(e.cat)}${e.applyCur && !sameMoney(e.cur, e.applyCur) && isFinite(e.applied) ? ` · засчитано ${money(e.applied, e.applyCur)}` : ""}${e.method ? " · " + esc(e.method) : ""}${e.note ? " · " + esc(e.note) : ""}`;
   const who = e.createdBy ? (S.isOwner ? nameOf(e.createdBy) : (e.createdBy === S.myId ? "Вы" : "Владелец")) : "";
-  const isImg = e.receipt && e.receiptType !== "application/pdf";
   const amt = e.kind === "exchange" ? "" : `<span class="${e.kind === "income" ? "pos" : e.kind === "charge" ? "" : "neg"}">${e.kind === "income" ? "+" : e.kind === "charge" ? "" : "−"}${money(e.amount, e.cur)}</span>${e.cur !== "CNY" ? `<span class="c">${money(e.cny, "CNY", true)} · ${inNum(e.rate, 4)}</span>` : ""}`;
   const editable = e.kind === "exchange" ? (S.isOwner || canEditEntry(e)) : canEditEntry(e);
   const key = `${e.uid || ""}/${e.id}`;
   return `<div class="hrow">
     <span class="hdate">${fmtDate(e.date)}</span>
     <div class="hmain"><span class="t">${title}</span><span class="d">${detail}</span>${who ? `<span class="d">Внёс: ${esc(who)}</span>` : ""}
-      ${e.receipt ? `<a class="receipt" href="/_blob/${esc(e.receipt)}" target="_blank" rel="noopener">${isImg ? `<img class="thumb" src="/_blob/${esc(e.receipt)}" alt="Чек" loading="lazy">` : ""}<span>Открыть чек</span></a>` : ""}
+      ${entryReceipt(e, ctx)}
     </div>
     <div class="hamt">${amt}${editable ? (e.kind === "exchange"
       ? (S.pending === "x:" + e.id ? `<span class="confirm"><button class="btn small danger" data-act="delete-exchange" data-path="${esc(e.path || "company/main/exchanges/" + e.id)}">Удалить</button><button class="btn small quiet" data-act="pending-clear">Нет</button></span>` : `<button class="link small" data-act="pending" data-v="x:${esc(e.id)}">Удалить</button>`)
@@ -1595,14 +1619,9 @@ function settingsPage() {
     </section>
     <section class="card">
       <h2>Процент менеджерам</h2>
-      <p class="sub">Один процент для всех менеджеров — от прибыли сделки (товар и доставка вместе). Начисляется, когда товар приехал в Москву; считается в конце месяца. Менеджер видит только свой процент и сумму.</p>
+      <p class="sub">Процент от прибыли сделки (товар и доставка вместе). Начисляется, когда товар приехал в Москву, и считается в конце месяца.</p>
       <div class="row"><input id="pct-all" inputmode="decimal" value="${esc(inNum(r.bonusPct, 2))}" placeholder="%" aria-label="Процент менеджерам" style="width:120px;text-align:right"><span>%</span><button class="btn small" data-act="save-pct">Сохранить</button></div>
       <span role="status" class="${S.msg?.where === "pct" ? S.msg.cls : ""}">${S.msg?.where === "pct" ? esc(S.msg.text) : ""}</span>
-    </section>
-    <section class="card">
-      <h2>Как дать доступ менеджерам</h2>
-      <p class="sub">Откройте меню «Поделиться» у этой страницы и пригласите менеджера с правом вносить изменения. Ему нужен свой аккаунт Claude.</p>
-      <p class="sub" style="margin:0">Менеджер видит только свои сделки: счёт, оплаты, расходы, чеки и прибыль по ним, свой процент и бонус. Общие расходы, кассу, чужие сделки и прибыль компании видите только вы. Свои записи менеджер может исправить в течение ${EDIT_DAYS} дней.</p>
     </section>
   </div>`;
 }
@@ -1650,7 +1669,7 @@ function bindEvents() {
       xMirror(x); xRecalcHolder(x); render(true); return;
     }
     if (t.dataset.act === "month") { S.month = t.value; render(true); return; }
-    if (t.dataset.act === "f-file") { S.form.file = t.files?.[0] || null; return; }
+    if (t.dataset.act === "f-file") { S.form.file = t.files?.[0] || null; render(true); return; }
     const bind = t.dataset.bind;
     if (bind && t.tagName === "SELECT") { const [obj, key] = bind.split("."); if (S[obj]) S[obj][key] = t.value; }
   });
@@ -1774,7 +1793,8 @@ const HANDLERS = {
     if (f.kind === "income" && f.inv) prefillPayment(f);
     render(true); recalc(null);
   },
-  "f-drop-receipt": () => { S.form.receipt = null; S.form.receiptType = null; render(true); },
+  "f-drop-file": () => { if (!S.form.saving) { S.form.file = null; render(true); } },
+  "delete-receipt": deleteReceipt,
   "edit-entry": (b) => {
     const [uid, id] = b.dataset.key.split("/");
     const ctx = b.dataset.ctx;
@@ -1828,11 +1848,11 @@ async function saveDeal() {
   const code = newCode();
   const body = { code, client: f.client.trim().slice(0, 120), clientCode: f.clientCode.trim().slice(0, 60), status: "payment", closedDate: null, moscowDate: null, createdBy: S.myId, createdAt: Date.now(), updatedAt: Date.now() };
   try {
-    await S.db.doc(`deals/${uid}/orders/${code}`).set(body);
+    await S.db.doc(`deals/${uid}/orders/${code}`).create(body);
     S.oform = null; S.msg = null; S.open = { uid, id: code }; render(true); window.scrollTo(0, 0);
     /* Сразу открываем первый пункт: сумма поставщика и сумма клиенту */
     setTimeout(() => HANDLERS["open-form"](null, "sums"), 60);
-  } catch (e) { S.msg = { where: "deal", cls: "err", text: "Сделка не сохранилась. Проверьте интернет и попробуйте ещё раз." }; render(true); }
+  } catch (e) { S.msg = { where: "deal", cls: "err", text: "Сделка не сохранилась. Попробуйте ещё раз." }; render(true); }
 }
 async function saveEditDeal() {
   const f = S.editOrder;
@@ -1859,16 +1879,19 @@ async function deleteDeal() {
   const { uid, id } = S.open;
   const list = orderEntries(uid, id);
   try {
+    const batch = S.db.batch();
+    for (const e of list) batch.delete(S.db.doc(`deals/${uid}/entries/${e.id}`));
+    batch.delete(S.db.doc(`deals/${uid}/orders/${id}`));
+    await batch.commit();
     for (const e of list) {
-      await S.db.doc(`deals/${uid}/entries/${e.id}`).delete();
       if (e.receipt && S.assets) S.assets.delete(e.receipt).catch(() => {});
     }
-    await S.db.doc(`deals/${uid}/orders/${id}`).delete();
     S.open = null; S.pending = null; render(true);
-  } catch (e) { setStatus("Сделка удалилась не полностью. Попробуйте ещё раз.", true); }
+  } catch (e) { setStatus("Сделка не удалилась. Попробуйте ещё раз.", true); }
 }
 async function saveEntry() {
   const f = S.form;
+  if (!f || f.saving) return;
   const fail = t => { S.msg = { where: "form", cls: "err", text: t }; render(true); };
   const amount = num(f.amount);
   if (!f.cat) return fail("Выберите, за что.");
@@ -1894,6 +1917,8 @@ async function saveEntry() {
   if (canBill(f) && f.cat === MSK && f.bill == null) return fail("Выберите, кто оплачивает расходы по Москве: клиент или мы.");
   if (canBill(f) && f.bill && !(num(f.billAmount) > 0)) return fail("Укажите, сколько выставить клиенту.");
   const btn = document.getElementById("f-save"); if (btn) btn.disabled = true;
+  f.saving = true;
+  let uploadedId;
   const body = { kind: f.kind === "general" ? "general" : f.kind, cat: f.cat, amount: r2(amount), cur: f.cur, rate: +rate.toFixed(6), cny: r2(cny), date: f.date, method: f.kind === "charge" || f.kind === "plan" ? null : f.method, note: f.note.trim().slice(0, 300), receipt: f.receipt || null, receiptType: f.receiptType || null, applied: applied != null && isFinite(applied) ? r2(applied) : null, applyCur: applied != null && f.inv ? f.inv.cur : null, updatedAt: Date.now() };
   if (f.ctx === "deal") body.orderId = f.orderId;
   try {
@@ -1901,6 +1926,7 @@ async function saveEntry() {
       if (f.file.size > 20 * 1024 * 1024) return fail("Файл больше 20 МБ. Сделайте скриншот и прикрепите его.");
       try {
         const up = await S.assets.upload(f.file);
+        uploadedId = up.id;
         body.receipt = up.id; body.receiptType = up.contentType;
       } catch (err) {
         if (btn) btn.disabled = false;
@@ -1908,9 +1934,11 @@ async function saveEntry() {
       }
     }
     const col = f.ctx === "general" ? "company/main/general" : `deals/${f.uid}/entries`;
-    if (f.mode === "edit") await S.db.doc(`${col}/${f.id}`).update(body);
+    if (f.mode === "edit") await S.db.doc(`${col}/${f.id}`).update(body, { receipt: f.receipt });
     else {
-      body.createdBy = S.myId; body.createdAt = Date.now(); await S.db.collection(col).doc().set(body);
+      const batch = S.db.batch();
+      const entries = S.db.collection(col);
+      body.createdBy = S.myId; body.createdAt = Date.now(); batch.create(entries.doc(), body);
       /* Образец или прочий расход на товар выставлен клиенту — добавляем к счёту за товар.
          Расходы по Москве, которые оплачивает клиент, — отдельный счёт «Расходы по Москве» в рублях */
       if (canBill(f) && f.bill && num(f.billAmount) > 0) {
@@ -1918,16 +1946,18 @@ async function saveEntry() {
         let br = bc === "CNY" ? 1 : (sameMoney(bc, f.cur) ? body.rate : (curRate(bc) > 0 ? curRate(bc) : NaN));
         if (!(br > 0)) br = rateFrom(ba, bc, body.cny); /* курса нет — считаем, что выставили по стоимости расхода */
         const isMsk = f.cat === MSK;
-        await S.db.collection(col).doc().set({ orderId: f.orderId, kind: "charge", cat: isMsk ? MSK : f.cat === "Образец" ? "Образец" : "Товар", amount: r2(ba), cur: bc, rate: +br.toFixed(6), cny: r2(toCny(ba, bc, br)), date: f.date, method: null, note: (isMsk ? body.note : `выставлено за: ${f.cat.toLowerCase()}${body.note ? " · " + body.note : ""}`).slice(0, 300), receipt: null, receiptType: null, createdBy: S.myId, createdAt: Date.now(), updatedAt: Date.now() });
+        batch.create(entries.doc(), { orderId: f.orderId, kind: "charge", cat: isMsk ? MSK : f.cat === "Образец" ? "Образец" : "Товар", amount: r2(ba), cur: bc, rate: +br.toFixed(6), cny: r2(toCny(ba, bc, br)), date: f.date, method: null, note: (isMsk ? body.note : `выставлено за: ${f.cat.toLowerCase()}${body.note ? " · " + body.note : ""}`).slice(0, 300), receipt: null, receiptType: null, createdBy: S.myId, createdAt: Date.now(), updatedAt: Date.now() });
       }
+      await batch.commit();
     }
     const billed = f.mode !== "edit" && canBill(f) ? (f.bill && num(f.billAmount) > 0 ? ` · выставлено клиенту ${money(num(f.billAmount), f.billCur)}` : " · за наш счёт") : "";
     const what = `${f.mode === "edit" ? "Изменено" : "Сохранено"}: ${f.cat}, ${money(amount, f.cur)}${billed}`;
     S.form = null; S.pending = null; S.msg = { where: "entry", cls: "ok", text: what };
     render(true);
   } catch (err) {
-    fail(err?.code === "quota_exceeded" ? "База заполнена. Сообщите владельцу." : "Не сохранилось. Проверьте интернет и попробуйте ещё раз.");
-  } finally { const b2 = document.getElementById("f-save"); if (b2) b2.disabled = false; }
+    if (uploadedId) S.assets.delete(uploadedId).catch(() => {});
+    fail("Не сохранилось. Попробуйте ещё раз.");
+  } finally { f.saving = false; const b2 = document.getElementById("f-save"); if (b2) b2.disabled = false; }
 }
 async function deleteEntry() {
   const f = S.form;
@@ -1992,5 +2022,6 @@ async function savePct() {
   render(true);
 }
 
-boot().catch(() => gate("Что-то пошло не так", "Обновите страницу. Если не поможет, напишите, что видите на экране."));
+boot().catch(() => gate("Нет связи с локальной базой", "Запустите сервер Trust Way и обновите страницу."));
 </script>
+</html>

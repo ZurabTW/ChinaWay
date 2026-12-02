@@ -1,0 +1,117 @@
+/* Layout: request queue, request details with options, and an hourly report. */
+.workspace-poisk {
+  --bg: #f1f3f8; --surface: #ffffff; --surface-2: #f6f7fb; --fg: #131830; --muted: #5b6383; --line: #d8dcea;
+  --accent: #26369a; --accent-ink: #ffffff; --accent-soft: #e3e7f8;
+  --pos: #1c7448; --neg: #b3261e; --warn: #8f5a00;
+  --s-new: #26369a; --s-work: #8f5a00; --s-review: #6a3fb5; --s-done: #1c7448; --s-bad: #b3261e; --s-off: #6b7280;
+  --font: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  .workspace-poisk:not([data-theme="light"]) {
+    --bg: #0d1020; --surface: #161a2e; --surface-2: #1b2036; --fg: #e8eaf4; --muted: #9aa1c2; --line: #2a3050;
+    --accent: #9aa6ff; --accent-ink: #0d1020; --accent-soft: #232a4d; --pos: #5ccb8f; --neg: #ff8a80; --warn: #f2b85b;
+    --s-new: #9aa6ff; --s-work: #f2b85b; --s-review: #c4a6ff; --s-done: #5ccb8f; --s-bad: #ff8a80; --s-off: #9aa1c2; color-scheme: dark;
+  }
+}
+.workspace-poisk[data-theme="dark"] {
+  --bg: #0d1020; --surface: #161a2e; --surface-2: #1b2036; --fg: #e8eaf4; --muted: #9aa1c2; --line: #2a3050;
+  --accent: #9aa6ff; --accent-ink: #0d1020; --accent-soft: #232a4d; --pos: #5ccb8f; --neg: #ff8a80; --warn: #f2b85b;
+  --s-new: #9aa6ff; --s-work: #f2b85b; --s-review: #c4a6ff; --s-done: #5ccb8f; --s-bad: #ff8a80; --s-off: #9aa1c2; color-scheme: dark;
+}
+.workspace-poisk * { box-sizing: border-box; }
+.workspace-poisk [hidden] { display: none !important; }
+.workspace-poisk { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.45;
+  padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); padding-block: 16px 56px; font-variant-numeric: tabular-nums; }
+.workspace-poisk { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
+.workspace-poisk .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.workspace-poisk .top h1 { margin: 0; font-size: 21px; font-weight: 700; }
+.workspace-poisk .top .who { color: var(--muted); font-size: 14px; }
+.workspace-poisk .spacer { flex: 1; }
+.workspace-poisk .role { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.workspace-poisk .lang { display: inline-flex; border: 1.5px solid var(--line); border-radius: 9px; overflow: hidden; }
+.workspace-poisk .lang button { font: inherit; font-size: 13px; border: 0; padding: 5px 10px; background: var(--surface); color: var(--fg); cursor: pointer; }
+.workspace-poisk .lang button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.workspace-poisk .tabs { display: flex; gap: 4px; overflow-x: auto; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; scrollbar-width: none; }
+.workspace-poisk .tab { flex: none; font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 9px 16px; border-radius: 9px; cursor: pointer; }
+.workspace-poisk .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.workspace-poisk button:focus-visible, .workspace-poisk input:focus-visible, .workspace-poisk select:focus-visible, .workspace-poisk textarea:focus-visible, .workspace-poisk .req:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.workspace-poisk .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; display: grid; gap: 10px; }
+.workspace-poisk .card h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.workspace-poisk .sub { margin: 0; color: var(--muted); font-size: 14px; }
+.workspace-poisk .muted { color: var(--muted); } .workspace-poisk .small { font-size: 13px; } .workspace-poisk .pos { color: var(--pos); } .workspace-poisk .neg { color: var(--neg); } .workspace-poisk .warn { color: var(--warn); }
+.workspace-poisk .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.workspace-poisk .btn { font: inherit; font-weight: 600; font-size: 14.5px; padding: 9px 15px; border-radius: 10px; border: 1.5px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.workspace-poisk .btn.ghost { background: transparent; color: var(--accent); }
+.workspace-poisk .btn.quiet { background: transparent; color: var(--muted); border-color: var(--line); }
+.workspace-poisk .btn.good { background: var(--pos); border-color: var(--pos); color: #fff; }
+.workspace-poisk .btn.bad { background: transparent; color: var(--neg); border-color: var(--neg); }
+.workspace-poisk .btn.small { padding: 6px 11px; font-size: 13.5px; font-weight: 500; }
+.workspace-poisk .btn:disabled { opacity: .5; cursor: default; }
+.workspace-poisk .link { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-weight: 500; }
+.workspace-poisk .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.workspace-poisk .f { display: grid; gap: 4px; min-width: 0; } .workspace-poisk .f.wide { grid-column: 1 / -1; }
+.workspace-poisk .f label, .workspace-poisk .f .lbl { font-size: 13px; color: var(--muted); font-weight: 500; }
+.workspace-poisk input, .workspace-poisk select, .workspace-poisk textarea { font: inherit; font-size: 16px; width: 100%; min-width: 0; padding: 9px 11px; border-radius: 9px; border: 1.5px solid var(--line); background: var(--surface-2); color: var(--fg); }
+.workspace-poisk textarea { resize: vertical; min-height: 80px; }
+.workspace-poisk input[type="file"] { font-size: 14px; padding: 7px; }
+.workspace-poisk .status { font-size: 13.5px; } .workspace-poisk .status.ok { color: var(--pos); } .workspace-poisk .status.err { color: var(--neg); }
+
+/* queue */
+.workspace-poisk .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.workspace-poisk .chip { font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.workspace-poisk .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.workspace-poisk .chip .n { font-family: var(--mono); font-size: 11.5px; opacity: .8; margin-left: 4px; }
+.workspace-poisk .list { display: grid; gap: 8px; }
+.workspace-poisk .req { display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; width: 100%; cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--st, var(--line)); border-radius: 12px; padding: 12px 14px; }
+.workspace-poisk .req:hover { border-color: var(--accent); border-left-color: var(--st, var(--accent)); }
+.workspace-poisk .req .h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.workspace-poisk .req .h b { font-weight: 650; font-size: 15.5px; overflow-wrap: anywhere; }
+.workspace-poisk .code { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.workspace-poisk .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.workspace-poisk .meta b { color: var(--fg); font-weight: 600; }
+.workspace-poisk .st { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; color: var(--st); background: color-mix(in srgb, var(--st) 13%, transparent); white-space: nowrap; }
+.workspace-poisk .late { font-size: 12px; font-weight: 700; color: var(--neg); }
+.workspace-poisk .empty { color: var(--muted); padding: 18px 4px; text-align: center; }
+
+/* request page */
+.workspace-poisk .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14.5px; }
+.workspace-poisk .kv dt { color: var(--muted); } .workspace-poisk .kv dd { margin: 0; overflow-wrap: anywhere; }
+.workspace-poisk .photos { display: flex; gap: 8px; flex-wrap: wrap; }
+.workspace-poisk .photos img { width: 92px; height: 92px; object-fit: cover; border-radius: 9px; border: 1px solid var(--line); display: block; }
+.workspace-poisk .photo-attachment { display: grid; justify-items: start; align-content: start; gap: 4px; }
+.workspace-poisk .photo-attachment > a[download] { color: var(--accent); }
+.workspace-poisk .tr { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; white-space: pre-wrap; }
+.workspace-poisk .tr .lbl { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); display: block; margin-bottom: 2px; }
+.workspace-poisk .opts { display: grid; gap: 10px; }
+.workspace-poisk .opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.workspace-poisk .opt img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.workspace-poisk .opt .noimg { width: 84px; height: 84px; border-radius: 8px; border: 1px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+.workspace-poisk .opt .t { font-weight: 600; overflow-wrap: anywhere; }
+.workspace-poisk .opt a { color: var(--accent); overflow-wrap: anywhere; font-size: 13.5px; }
+.workspace-poisk .log { display: grid; gap: 0; }
+.workspace-poisk .log .e { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.workspace-poisk .log .e:last-child { border-bottom: 0; }
+.workspace-poisk .log .t { font-family: var(--mono); font-size: 12px; color: var(--muted); padding-top: 2px; }
+.workspace-poisk .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.workspace-poisk .notice { padding: 11px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.workspace-poisk .notice.warn { border-color: var(--warn); color: var(--fg); }
+
+/* report */
+.workspace-poisk .kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.workspace-poisk .kpi { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; display: grid; gap: 2px; min-width: 0; }
+.workspace-poisk .kpi .k { font-size: 12.5px; color: var(--muted); } .workspace-poisk .kpi .v { font-size: 22px; font-weight: 700; } .workspace-poisk .kpi .x { font-size: 12px; color: var(--muted); }
+.workspace-poisk .hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+.workspace-poisk .hours .c { height: 34px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); position: relative; }
+.workspace-poisk .hours .c.on { background: var(--accent); border-color: var(--accent); }
+.workspace-poisk .hours .c.on2 { background: color-mix(in srgb, var(--accent) 55%, var(--surface-2)); border-color: var(--accent); }
+.workspace-poisk .hours .c span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--accent-ink); }
+.workspace-poisk .hlab { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; font-family: var(--mono); font-size: 9.5px; color: var(--muted); text-align: center; }
+.workspace-poisk table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.workspace-poisk th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.workspace-poisk td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.workspace-poisk td.num, .workspace-poisk th.num { text-align: right; white-space: nowrap; }
+.workspace-poisk .tbl { overflow-x: auto; }
+.workspace-poisk .gate { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px 20px; display: grid; gap: 8px; max-width: 560px; }
+.workspace-poisk .gate h2 { margin: 0; font-size: 19px; } .workspace-poisk .gate p { margin: 0; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .workspace-poisk .tab, .workspace-poisk .chip, .workspace-poisk .btn, .workspace-poisk .req { transition: background .12s, border-color .12s, color .12s; } }

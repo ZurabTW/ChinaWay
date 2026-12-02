@@ -1,0 +1,15 @@
+{
+  "name": "trust-way",
+  "private": true,
+  "workspaces": ["apps/frontend", "apps/backend"],
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "build": "npm run build -w @trust-way/backend && npm run build -w @trust-way/frontend",
+    "dev:web": "npm run dev -w @trust-way/frontend",
+    "dev:api": "npm run dev -w @trust-way/backend",
+    "start:web": "npm run start -w @trust-way/frontend",
+    "start:api": "npm run start -w @trust-way/backend",
+    "migrate": "npm run migrate -w @trust-way/backend",
+    "import:sqlite": "npm run import:sqlite -w @trust-way/backend"
+  }
+}

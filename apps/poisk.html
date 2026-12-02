@@ -1,10 +1,14 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Поиск товара Trust Way</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
-/* Layout: one working column. Queue of search requests → one request page (details, found options, actions). Owner adds Report (per-day timeline by hour) and People. */
+/* Layout: request queue, request details with options, and an hourly report. */
 :root {
   --bg: #f1f3f8; --surface: #ffffff; --surface-2: #f6f7fb; --fg: #131830; --muted: #5b6383; --line: #d8dcea;
   --accent: #26369a; --accent-ink: #ffffff; --accent-soft: #e3e7f8;
@@ -85,6 +89,8 @@ input[type="file"] { font-size: 14px; padding: 7px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
 .photos { display: flex; gap: 8px; flex-wrap: wrap; }
 .photos img { width: 92px; height: 92px; object-fit: cover; border-radius: 9px; border: 1px solid var(--line); display: block; }
+.photo-attachment { display: grid; justify-items: start; align-content: start; gap: 4px; }
+.photo-attachment > a[download] { color: var(--accent); }
 .tr { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; white-space: pre-wrap; }
 .tr .lbl { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); display: block; margin-bottom: 2px; }
 .opts { display: grid; gap: 10px; }
@@ -132,18 +138,19 @@ td.num, th.num { text-align: right; white-space: nowrap; }
   <main id="main"><div class="gate"><h2>Загрузка…</h2><p>Подключаюсь к базе заявок. 正在连接…</p></div></main>
 </div>
 
+<script src="trust-way-local.js"></script>
 <script>
 /* ================================================================== */
 /*  Тексты: русский и китайский                                        */
 /* ================================================================== */
 const TX = {
   ru: {
-    title: "Поиск товара", queue: "Заявки", report: "Отчёт", people: "Люди",
-    owner: "Владелец", ru: "Менеджер · Россия", cn: "Менеджер · Китай", none: "Без роли",
+    title: "Поиск товара", queue: "Заявки", report: "Отчёт", people: "Участник",
+    owner: "Владелец", localProfile: "Локальный профиль", ru: "Создание и оценка", cn: "Поиск товара",
     st_new: "Новая", st_work: "В поиске", st_review: "Ждёт оценки", st_rework: "Искать ещё", st_done: "Подошло", st_bad: "Не подошло", st_off: "Отменена",
     f_active: "В работе", f_mine: "Мои", f_review: "Ждут оценки", f_closed: "Закрытые", f_all: "Все",
     newReq: "+ Новая заявка", code: "Код клиента", what: "Что найти", qty: "Количество", price: "Желаемая цена", details: "Подробности", link: "Ссылка или пример", photos: "Фото",
-    create: "Отправить в Китай", cancel: "Отмена", save: "Сохранить", close: "Закрыть", back: "← Все заявки",
+    create: "Создать заявку", cancel: "Отмена", save: "Сохранить", close: "Закрыть", back: "← Все заявки",
     take: "Взять в работу", addOpt: "+ Добавить вариант", deliver: "Отправить варианты на оценку", accept: "Подошло", reject: "Не подошло", rework: "Искать ещё", cancelReq: "Отменить заявку",
     optTitle: "Что нашли", optPrice: "Цена за шт, ¥", optMoq: "Мин. партия", optLead: "Срок производства", optLink: "Ссылка (1688, фабрика)", optNote: "Комментарий", optPhoto: "Фото",
     options: "Найденные варианты", noOptions: "Вариантов пока нет.", history: "История заявки",
@@ -151,23 +158,22 @@ const TX = {
     createdBy: "Создал(а)", searcher: "Ищет", wait: "Ждёт", age: "Создана", comment: "Комментарий к оценке",
     reworkWhy: "Что не так? Напишите, что искать дальше", rejectWhy: "Почему не подошло (необязательно)",
     translate: "Перевести на русский", translating: "Перевожу…", trOf: "Перевод", trNo: "Перевод сейчас недоступен.",
-    late: "без ответа больше 24 ч", needRole: "Попросите владельца назначить вам роль", needRoleT: "Владелец назначает роль во вкладке «Люди». После этого здесь появятся заявки.",
+    late: "без ответа больше 24 ч", noRequests: "Заявок пока нет.", noSearches: "Пока ни одну заявку не взяли в работу.",
     period: "Период", today: "Сегодня", d7: "7 дней", d30: "30 дней",
     rTaken: "Взял в работу", rDelivered: "Отправил варианты", rTakeT: "Среднее время до взятия", rSearchT: "Среднее время поиска", rOk: "Подошло с первого раза", rRework: "Возвращено «искать ещё»",
     rCreated: "Создал заявок", rReviewT: "Среднее время оценки",
     dayT: "День по часам", dayHint: "Время Китая. Каждая клетка — час; цифра — сколько действий.", first: "Первое действие", last: "Последнее действие", gap: "Самый долгий перерыв", noActs: "В этот день действий нет.",
     nowT: "Сейчас", inQueue: "Ждут, пока возьмут", inWork: "В поиске", toReview: "Ждут оценки", lateList: "Без ответа больше 24 часов",
-    peopleT: "Люди и роли", peopleSub: "Каждый, кто открыл эту страницу, появляется здесь. Назначьте роль, чтобы человек начал работать.", lastSeen: "Был(а)",
-    saved: "Сохранено", errSave: "Не сохранилось. Проверьте интернет и попробуйте ещё раз.", errWhat: "Напишите, что нужно найти.", errOpt: "Напишите, что нашли.", errNoOpt: "Сначала добавьте хотя бы один вариант.",
-    you: "Вы", someone: "Сотрудник", min: "мин", h: "ч", d: "д", ago: "назад", sec: "только что", del: "Удалить", upload: "Загружаю фото…"
+    saved: "Сохранено", errSave: "Не сохранилось. Попробуйте ещё раз.", errWhat: "Напишите, что нужно найти.", errOpt: "Напишите, что нашли.", errNoOpt: "Сначала добавьте хотя бы один вариант.",
+    you: "Вы", someone: "Сотрудник", min: "мин", h: "ч", d: "д", ago: "назад", sec: "только что", del: "Удалить", preview: "Просмотр", download: "Скачать", deletePhoto: "Удалить фото", clearPhotos: "Убрать файлы", upload: "Загружаю фото…"
   },
   zh: {
     title: "产品搜索", queue: "请求", report: "报告", people: "人员",
-    owner: "老板", ru: "经理 · 俄罗斯", cn: "经理 · 中国", none: "未分配角色",
+    owner: "所有者", localProfile: "本地账户", ru: "创建和评估", cn: "产品搜索",
     st_new: "新请求", st_work: "搜索中", st_review: "待评估", st_rework: "需重新搜索", st_done: "已通过", st_bad: "未通过", st_off: "已取消",
     f_active: "进行中", f_mine: "我的", f_review: "待评估", f_closed: "已关闭", f_all: "全部",
     newReq: "+ 新请求", code: "客户编号", what: "要找什么", qty: "数量", price: "期望价格", details: "详细说明", link: "链接或样品", photos: "照片",
-    create: "发送到中国", cancel: "取消", save: "保存", close: "关闭", back: "← 全部请求",
+    create: "创建请求", cancel: "取消", save: "保存", close: "关闭", back: "← 全部请求",
     take: "开始处理", addOpt: "+ 添加选项", deliver: "提交选项待评估", accept: "通过", reject: "不通过", rework: "继续寻找", cancelReq: "取消请求",
     optTitle: "找到的产品", optPrice: "单价, ¥", optMoq: "最小起订量", optLead: "生产周期", optLink: "链接 (1688, 工厂)", optNote: "备注", optPhoto: "照片",
     options: "找到的选项", noOptions: "暂无选项。", history: "请求记录",
@@ -175,15 +181,14 @@ const TX = {
     createdBy: "创建人", searcher: "搜索人", wait: "等待", age: "创建于", comment: "评估备注",
     reworkWhy: "哪里不对？写下需要继续找什么", rejectWhy: "不通过的原因（可选）",
     translate: "翻译成中文", translating: "翻译中…", trOf: "翻译", trNo: "暂时无法翻译。",
-    late: "超过24小时未回复", needRole: "请让老板为您分配角色", needRoleT: "老板在「人员」页面分配角色，之后这里会显示请求。",
+    late: "超过24小时未回复", noRequests: "暂无请求。", noSearches: "暂无已接单的请求。",
     period: "时间段", today: "今天", d7: "7天", d30: "30天",
     rTaken: "开始处理", rDelivered: "提交选项", rTakeT: "平均接单时间", rSearchT: "平均搜索时间", rOk: "一次通过", rRework: "被退回继续寻找",
     rCreated: "创建请求", rReviewT: "平均评估时间",
     dayT: "按小时查看", dayHint: "中国时间。每格一小时；数字为操作次数。", first: "第一次操作", last: "最后一次操作", gap: "最长间隔", noActs: "这天没有操作。",
     nowT: "当前", inQueue: "等待接单", inWork: "搜索中", toReview: "待评估", lateList: "超过24小时未回复",
-    peopleT: "人员和角色", peopleSub: "打开此页面的人都会显示在这里。分配角色后即可开始工作。", lastSeen: "最近访问",
-    saved: "已保存", errSave: "保存失败，请检查网络后重试。", errWhat: "请写下要找什么。", errOpt: "请写下找到的产品。", errNoOpt: "请先添加至少一个选项。",
-    you: "我", someone: "同事", min: "分钟", h: "小时", d: "天", ago: "前", sec: "刚刚", del: "删除", upload: "正在上传照片…"
+    saved: "已保存", errSave: "保存失败，请重试。", errWhat: "请写下要找什么。", errOpt: "请写下找到的产品。", errNoOpt: "请先添加至少一个选项。",
+    you: "我", someone: "同事", min: "分钟", h: "小时", d: "天", ago: "前", sec: "刚刚", del: "删除", preview: "预览", download: "下载", deletePhoto: "删除照片", clearPhotos: "移除文件", upload: "正在上传照片…"
   }
 };
 let LANG = (() => { try { return localStorage.getItem("tw-search-lang") || ""; } catch (e) { return ""; } })();
@@ -192,11 +197,12 @@ const t = k => (TX[LANG || "ru"] || TX.ru)[k] ?? TX.ru[k] ?? k;
 /* ================================================================== */
 /*  Состояние                                                          */
 /* ================================================================== */
-const S = { db: null, user: null, assets: null, sample: null, myId: null, isOwner: false, role: "none", roles: {}, members: [], names: {},
+const S = { db: null, assets: null, myId: null,
   reqs: [], events: [], opts: [], optUnsub: null, tab: "queue", open: null, filter: "active", form: null, oform: null, why: null,
   rep: { period: "d7", day: "", person: "" }, msg: null, busy: false, trBusy: "" };
 const STAT = { new: "--s-new", work: "--s-work", review: "--s-review", rework: "--s-work", done: "--s-done", bad: "--s-bad", off: "--s-off" };
 const DAY = 864e5, H = 36e5;
+const CAN_TRANSLATE = typeof window.Translator?.create === "function";
 
 /* ---------- утилиты ---------- */
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -208,61 +214,37 @@ function fmtTime(ms) { const o = parts(ms); return `${o.day}.${o.month} ${o.hour
 function fmtHM(ms) { const o = parts(ms); return `${o.hour}:${o.minute}`; }
 function dur(ms) { if (!(ms >= 0)) return "—"; const m = Math.round(ms / 6e4); if (m < 60) return `${m} ${t("min")}`; const h = Math.floor(m / 60), mm = m % 60; if (h < 48) return `${h} ${t("h")}${mm ? " " + mm + " " + t("min") : ""}`; return `${Math.floor(h / 24)} ${t("d")} ${h % 24} ${t("h")}`; }
 function ago(ms) { const d = Date.now() - ms; return d < 6e4 ? t("sec") : `${dur(d)} ${t("ago")}`; }
-function nameOf(uid) { if (!uid) return "—"; if (uid === S.myId) return t("you"); return S.names[uid] || t("someone"); }
-function roleOf(uid) { return S.roles[uid] || "none"; }
-const isRu = () => S.isOwner || S.role === "ru";
-const isCn = () => S.isOwner || S.role === "cn";
+function nameOf(uid) { if (!uid) return "—"; return uid === S.myId ? t("you") : t("someone"); }
 function setStatus(text, warn) { const el = document.getElementById("status"); if (!text) { el.hidden = true; return; } el.hidden = false; el.className = "notice" + (warn ? " warn" : ""); el.textContent = text; }
 function gate(title, text) { document.getElementById("tabs").hidden = true; document.getElementById("main").innerHTML = `<div class="gate"><h2>${esc(title)}</h2><p>${esc(text)}</p></div>`; }
-const blobUrl = id => "/_blob/" + encodeURIComponent(id);
+const blobUrl = id => esc(S.assets.url(id));
 function avg(a) { return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; }
 
 /* ================================================================== */
 /*  Подключение                                                        */
 /* ================================================================== */
 async function boot() {
-  const ns = window.claude;
-  if (!ns || typeof ns.use !== "function") { gate("Откройте страницу в Claude", "Заявки работают внутри Claude, когда вы вошли в свой аккаунт. 请在 Claude 中打开。"); return; }
-  const [db, user, assets] = await Promise.all([ns.use("db"), ns.use("user"), ns.use("assets")]);
-  if (!db) { gate("Нет доступа к базе", "Войдите в аккаунт Claude и откройте ссылку снова. 请登录后重试。"); return; }
-  S.db = db; S.user = user; S.assets = assets;
-  ns.use("sample").then(s => { S.sample = s; }).catch(() => {});
-  S.isOwner = (await user?.isOwner()) ?? false;
-  S.myId = (await user?.id()) ?? null;
-  if (!S.myId) { gate("Не удалось определить пользователя", "Войдите в аккаунт Claude и откройте ссылку снова."); return; }
-  try { const me = await user.me(); document.getElementById("who").textContent = me.name || ""; } catch (e) {}
-  /* отметка «был на странице» — по ней владелец видит человека во вкладке «Люди» */
-  try { await db.doc("members/" + S.myId).set({ lastSeen: Date.now() }); } catch (e) {}
+  const { owner, connect } = window.trustWayLocal;
+  const { db, assets } = await connect("poisk");
+  S.db = db; S.assets = assets; S.myId = owner.id;
 
-  const timer = setTimeout(() => setStatus("База пока не отвечает. Проверьте интернет. 网络连接较慢。", true), 10000);
-  const onErr = () => { clearTimeout(timer); setStatus("Не удалось загрузить часть данных. Обновите страницу. 加载失败，请刷新。", true); };
+  const timer = setTimeout(() => setStatus("Локальная база пока не отвечает. 本地数据库暂无响应。", true), 10000);
+  const onErr = () => { clearTimeout(timer); setStatus("Не удалось загрузить данные из локальной базы. 本地数据加载失败。", true); };
   const ok = () => { clearTimeout(timer); setStatus(""); };
-  db.doc("roles/main").onSnapshot(snap => { S.roles = snap.exists ? { ...snap.data() } : {}; S.role = S.isOwner ? "owner" : roleOf(S.myId); if (!LANG) LANG = S.role === "cn" ? "zh" : "ru"; refreshNames(); buildTabs(); render(true); }, onErr);
-  db.collection("requests").onSnapshot(snap => { ok(); S.reqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); refreshNames(); render(); }, onErr);
+  db.collection("requests").onSnapshot(snap => { ok(); S.reqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
   db.collection("events").onSnapshot(snap => { S.events = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, onErr);
-  if (S.isOwner) db.collection("members").onSnapshot(snap => { S.members = snap.docs.map(d => ({ id: d.id, ...d.data() })); refreshNames(); render(); }, () => {});
   bindEvents(); buildTabs(); render(true);
-}
-let namesBusy = false;
-async function refreshNames() {
-  if (!S.user || namesBusy) return;
-  const ids = new Set([...Object.keys(S.roles), ...S.members.map(m => m.id)]);
-  S.reqs.forEach(r => { [r.createdBy, r.takenBy].forEach(x => x && ids.add(x)); });
-  const need = [...ids].filter(id => !(id in S.names)); if (!need.length) return;
-  namesBusy = true;
-  try { const ps = await S.user.profiles(need.slice(0, 64)); for (const id of need) S.names[id] = (ps[id] && ps[id].name) || ""; render(); } catch (e) {}
-  namesBusy = false;
 }
 
 /* ================================================================== */
 /*  Отрисовка                                                          */
 /* ================================================================== */
-function tabList() { return S.isOwner ? [["queue", t("queue")], ["report", t("report")], ["people", t("people")]] : [["queue", t("queue")]]; }
 function buildTabs() {
-  const nav = document.getElementById("tabs"); nav.hidden = tabList().length < 2;
-  nav.innerHTML = tabList().map(([id, l]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${esc(l)}</button>`).join("");
+  const nav = document.getElementById("tabs"); nav.hidden = false;
+  nav.innerHTML = ["queue", "report"].map(id => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${S.tab === id}">${esc(t(id))}</button>`).join("");
   document.getElementById("h1").textContent = t("title");
-  const r = document.getElementById("role"); r.hidden = false; r.textContent = S.isOwner ? t("owner") : t(S.role);
+  document.getElementById("who").textContent = t("localProfile");
+  const r = document.getElementById("role"); r.hidden = false; r.textContent = t("owner");
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === (LANG || "ru"))));
   document.documentElement.lang = LANG === "zh" ? "zh-CN" : "ru";
 }
@@ -271,9 +253,8 @@ function render(f) { if (!S.db) return; if (f) force = true; if (queued) return;
 function draw(f) {
   const main = document.getElementById("main"), a = document.activeElement;
   if (!f && a && main.contains(a) && a.matches("input, textarea, select")) { a.addEventListener("blur", () => render(), { once: true }); return; }
-  if (!S.isOwner && S.role === "none") { main.innerHTML = `<div class="gate"><h2>${esc(t("needRole"))}</h2><p>${esc(t("needRoleT"))}</p></div>`; return; }
   const y = window.scrollY;
-  main.innerHTML = S.tab === "report" ? reportPage() : S.tab === "people" ? peoplePage() : S.open ? reqPage() : queuePage();
+  main.innerHTML = S.tab === "report" ? reportPage() : S.open ? reqPage() : queuePage();
   if (!f) window.scrollTo(0, y);
 }
 
@@ -291,9 +272,9 @@ function queuePage() {
   for (const r of S.reqs) { if (["new", "work", "rework", "review"].includes(r.status)) counts.active++; if (r.createdBy === S.myId || r.takenBy === S.myId) counts.mine++; if (r.status === "review") counts.review++; if (["done", "bad", "off"].includes(r.status)) counts.closed++; }
   const list = filtered();
   return `<div class="list">
-    ${isRu() ? (S.oform ? newForm() : `<div class="row"><button class="btn" data-act="new">${esc(t("newReq"))}</button></div>`) : ""}
+    ${S.oform ? newForm() : `<div class="row"><button class="btn" data-act="new">${esc(t("newReq"))}</button></div>`}
     <div class="filters">${["active", "mine", "review", "closed", "all"].map(k => `<button class="chip" data-act="filter" data-v="${k}" aria-pressed="${S.filter === k}">${esc(t("f_" + k))}<span class="n">${counts[k]}</span></button>`).join("")}</div>
-    ${list.length ? list.map(card).join("") : `<div class="empty">${esc(S.reqs.length ? "—" : (isRu() ? "Заявок пока нет. Нажмите «Новая заявка» — она сразу появится у менеджера в Китае." : "暂无请求。俄罗斯经理创建请求后会显示在这里。"))}</div>`}
+    ${list.length ? list.map(card).join("") : `<div class="empty">${esc(S.reqs.length ? "—" : t("noRequests"))}</div>`}
   </div>`;
 }
 function card(r) {
@@ -314,7 +295,7 @@ function newForm() {
       <div class="f"><label for="n-price">${esc(t("price"))}</label><input id="n-price" data-bind="oform.price" value="${esc(f.price)}" autocomplete="off" placeholder="до 3 ¥ за шт"></div>
       <div class="f wide"><label for="n-details">${esc(t("details"))}</label><textarea id="n-details" data-bind="oform.details">${esc(f.details)}</textarea></div>
       <div class="f wide"><label for="n-link">${esc(t("link"))}</label><input id="n-link" data-bind="oform.link" value="${esc(f.link)}" autocomplete="off"></div>
-      ${S.assets ? `<div class="f wide"><label for="n-photos">${esc(t("photos"))}</label><input id="n-photos" type="file" accept="image/*" multiple></div>` : ""}
+      ${photoPicker("n-photos", f.files, t("photos"), 6)}
     </div>
     <div class="row"><button type="button" class="btn" data-act="create" ${S.busy ? "disabled" : ""}>${esc(t("create"))}</button><span class="status ${S.msg?.where === "new" ? S.msg.cls : ""}" role="status">${S.msg?.where === "new" ? esc(S.msg.text) : ""}</span></div>
   </form>`;
@@ -326,10 +307,10 @@ function reqPage() {
   if (!r) return `<div class="empty"><button class="link" data-act="back">${esc(t("back"))}</button></div>`;
   const evs = S.events.filter(e => e.reqId === r.id).sort((a, b) => a.ts - b.ts);
   const showTr = LANG === "zh" ? (r.titleZh || r.detailsZh) : false;
-  const canTake = isCn() && (r.status === "new" || r.status === "rework") ;
-  const iSearch = isCn() && r.status === "work" && (r.takenBy === S.myId || S.isOwner);
-  const canReview = isRu() && r.status === "review" && (r.createdBy === S.myId || S.isOwner);
-  const canCancel = isRu() && ["new", "work", "rework"].includes(r.status) && (r.createdBy === S.myId || S.isOwner);
+  const canTake = r.status === "new" || r.status === "rework";
+  const iSearch = r.status === "work";
+  const canReview = r.status === "review";
+  const canCancel = ["new", "work", "rework"].includes(r.status);
   const comment = r.comment ? (LANG === "zh" && r.commentZh ? r.commentZh : r.comment) : "";
   return `<div class="list">
     <div><button class="link" data-act="back">${esc(t("back"))}</button></div>
@@ -344,11 +325,11 @@ function reqPage() {
         <dt>${esc(t("createdBy"))}</dt><dd>${esc(nameOf(r.createdBy))} · ${esc(fmtTime(r.createdAt))}</dd>
         ${r.takenBy ? `<dt>${esc(t("searcher"))}</dt><dd>${esc(nameOf(r.takenBy))}</dd>` : ""}
       </dl>
-      ${(r.photos || []).length ? `<div class="photos">${r.photos.map(id => `<a href="${blobUrl(id)}" target="_blank" rel="noopener"><img src="${blobUrl(id)}" alt=""></a>`).join("")}</div>` : ""}
+      ${(r.photos || []).length ? `<div class="photos">${r.photos.map(id => photoAttachment(id, `<button type="button" class="link small" data-act="delete-request-photo" data-photo="${esc(id)}" ${S.busy ? "disabled" : ""}>${esc(t("deletePhoto"))}</button>`)).join("")}</div>` : ""}
       ${showTr ? `<div class="tr"><span class="lbl">${esc(t("trOf"))}</span>${esc([r.titleZh, r.detailsZh].filter(Boolean).join("\n\n"))}</div>` : ""}
-      ${LANG === "zh" && !r.titleZh && S.sample ? `<div><button class="btn ghost small" data-act="tr-req" ${S.trBusy ? "disabled" : ""}>${esc(S.trBusy === "req" ? t("translating") : t("translate"))}</button></div>` : ""}
+      ${LANG === "zh" && !r.titleZh && CAN_TRANSLATE ? `<div><button class="btn ghost small" data-act="tr-req" ${S.trBusy ? "disabled" : ""}>${esc(S.trBusy === "req" ? t("translating") : t("translate"))}</button></div>` : ""}
       ${comment ? `<div class="notice warn"><b>${esc(t("comment"))}:</b> ${esc(comment)}</div>` : ""}
-      ${LANG === "zh" && r.comment && !r.commentZh && S.sample ? `<div><button class="btn ghost small" data-act="tr-comment" ${S.trBusy ? "disabled" : ""}>${esc(S.trBusy === "comment" ? t("translating") : t("translate"))}</button></div>` : ""}
+      ${LANG === "zh" && r.comment && !r.commentZh && CAN_TRANSLATE ? `<div><button class="btn ghost small" data-act="tr-comment" ${S.trBusy ? "disabled" : ""}>${esc(S.trBusy === "comment" ? t("translating") : t("translate"))}</button></div>` : ""}
       <div class="actions">
         ${canTake ? `<button class="btn" data-act="take">${esc(t("take"))}</button>` : ""}
         ${iSearch ? `<button class="btn ghost" data-act="add-opt">${esc(t("addOpt"))}</button><button class="btn" data-act="deliver">${esc(t("deliver"))}</button>` : ""}
@@ -368,20 +349,34 @@ function reqPage() {
     </section>
   </div>`;
 }
+function photoAttachment(id, remove = "") {
+  const url = blobUrl(id);
+  return `<div class="photo-attachment">
+    <a href="${url}" target="_blank" rel="noopener" aria-label="${esc(t("preview"))}"><img src="${url}" alt="" loading="lazy"></a>
+    <a class="small" href="${url}" download>${esc(t("download"))}</a>
+    ${remove}
+  </div>`;
+}
+function photoPicker(id, files, label, max) {
+  if (files?.length) {
+    return `<div class="f wide"><span class="small muted">${esc(label)}</span><div class="row"><span style="overflow-wrap:anywhere">${files.map(file => esc(file.name)).join(", ")}</span><button type="button" class="link small" data-act="clear-photos" data-id="${id}" ${S.busy ? "disabled" : ""}>${esc(t("clearPhotos"))}</button></div></div>`;
+  }
+  return `<div class="f wide"><label for="${id}">${esc(label)}</label><input id="${id}" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" ${max > 1 ? "multiple" : ""}></div>`;
+}
 function optCard(o, r) {
   const note = LANG === "ru" && o.noteRu ? o.noteRu : o.note;
   const tTitle = LANG === "ru" && o.titleRu ? o.titleRu : o.title;
-  const canDel = (o.createdBy === S.myId || S.isOwner) && r.status === "work";
+  const canDel = r.status === "work";
   const needTr = LANG === "ru" && !o.titleRu && /[一-鿿]/.test((o.title || "") + (o.note || ""));
   return `<div class="opt">
-    ${o.photo ? `<a href="${blobUrl(o.photo)}" target="_blank" rel="noopener"><img src="${blobUrl(o.photo)}" alt=""></a>` : `<div class="noimg">—</div>`}
+    ${o.photo ? photoAttachment(o.photo, canDel ? `<button type="button" class="link small" data-act="delete-option-photo" data-id="${esc(o.id)}" data-photo="${esc(o.photo)}" ${S.busy ? "disabled" : ""}>${esc(t("deletePhoto"))}</button>` : "") : `<div class="noimg">—</div>`}
     <div style="display:grid;gap:3px;min-width:0">
       <span class="t">${esc(tTitle)}</span>
       <span class="small">${[o.price ? `${esc(t("optPrice"))}: <b>${esc(o.price)}</b>` : "", o.moq ? `${esc(t("optMoq"))}: <b>${esc(o.moq)}</b>` : "", o.lead ? `${esc(t("optLead"))}: <b>${esc(o.lead)}</b>` : ""].filter(Boolean).join(" · ")}</span>
       ${note ? `<span class="small" style="white-space:pre-wrap">${esc(note)}</span>` : ""}
       ${o.link ? (/^https?:\/\//.test(o.link) ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link)}</a>` : `<span class="small">${esc(o.link)}</span>`) : ""}
       <span class="small muted">${esc(nameOf(o.createdBy))} · ${esc(fmtTime(o.createdAt))}</span>
-      <div class="row">${needTr && S.sample ? `<button class="link small" data-act="tr-opt" data-id="${esc(o.id)}">${esc(S.trBusy === o.id ? TX.ru.translating : TX.ru.translate)}</button>` : ""}${canDel ? `<button class="link small" data-act="del-opt" data-id="${esc(o.id)}" style="color:var(--neg)">${esc(t("del"))}</button>` : ""}</div>
+      <div class="row">${needTr && CAN_TRANSLATE ? `<button class="link small" data-act="tr-opt" data-id="${esc(o.id)}" ${S.trBusy ? "disabled" : ""}>${esc(S.trBusy === o.id ? TX.ru.translating : TX.ru.translate)}</button>` : ""}${canDel ? `<button class="link small" data-act="del-opt" data-id="${esc(o.id)}" style="color:var(--neg)">${esc(t("del"))}</button>` : ""}</div>
     </div>
   </div>`;
 }
@@ -396,7 +391,7 @@ function optForm() {
       <div class="f"><label for="o-lead">${esc(t("optLead"))}</label><input id="o-lead" data-bind="form.lead" value="${esc(f.lead)}" autocomplete="off"></div>
       <div class="f wide"><label for="o-link">${esc(t("optLink"))}</label><input id="o-link" data-bind="form.link" value="${esc(f.link)}" autocomplete="off"></div>
       <div class="f wide"><label for="o-note">${esc(t("optNote"))}</label><textarea id="o-note" data-bind="form.note">${esc(f.note)}</textarea></div>
-      ${S.assets ? `<div class="f wide"><label for="o-photo">${esc(t("optPhoto"))}</label><input id="o-photo" type="file" accept="image/*"></div>` : ""}
+      ${photoPicker("o-photo", f.files, t("optPhoto"), 1)}
     </div>
     <div class="row"><button type="button" class="btn" data-act="save-opt" ${S.busy ? "disabled" : ""}>${esc(t("save"))}</button><span class="status ${S.msg?.where === "opt" ? S.msg.cls : ""}" role="status">${S.msg?.where === "opt" ? esc(S.msg.text) : ""}</span></div>
   </form>`;
@@ -412,8 +407,8 @@ function periodStart() { const p = S.rep.period; const today0 = Date.parse(dayKe
 function reportPage() {
   const from = periodStart();
   const ev = S.events.filter(e => e.ts >= from);
-  const people = [...new Set([...Object.keys(S.roles).filter(u => S.roles[u] === "cn"), ...S.events.filter(e => e.type === "taken").map(e => e.uid)])];
-  const ruPeople = [...new Set([...Object.keys(S.roles).filter(u => S.roles[u] === "ru"), ...S.reqs.map(r => r.createdBy)])].filter(u => u && !(people.includes(u) && S.roles[u] !== "ru"));
+  const people = [...new Set(S.events.filter(e => e.type === "taken").map(e => e.uid))];
+  const ruPeople = [...new Set(S.reqs.map(r => r.createdBy).filter(Boolean))];
   /* по каждому, кто ищет в Китае */
   const cnRows = people.map(uid => {
     const taken = ev.filter(e => e.uid === uid && e.type === "taken");
@@ -433,7 +428,8 @@ function reportPage() {
   const now = { q: S.reqs.filter(r => r.status === "new" || r.status === "rework").length, w: S.reqs.filter(r => r.status === "work").length, rv: S.reqs.filter(r => r.status === "review").length };
   const late = S.reqs.filter(isLate);
   if (!S.rep.day) S.rep.day = dayKey(Date.now());
-  if (!S.rep.person && people.length) S.rep.person = people[0];
+  const participants = [...new Set([...people, ...ruPeople])];
+  if (!participants.includes(S.rep.person)) S.rep.person = participants[0] || "";
   return `<div class="list">
     <section class="card"><h2>${esc(t("nowT"))}</h2>
       <div class="kpis">
@@ -453,12 +449,12 @@ function reportPage() {
         <div class="kpi"><span class="k">${esc(t("rSearchT"))}</span><span class="v">${esc(dur(x.searchT))}</span></div>
         <div class="kpi"><span class="k">${esc(t("rOk"))}</span><span class="v">${x.reviewed ? `${x.okFirst} / ${x.reviewed}` : "—"}</span><span class="x">оценено заявок</span></div>
         <div class="kpi"><span class="k">${esc(t("rRework"))}</span><span class="v ${x.rework ? "warn" : ""}">${x.rework}</span></div>
-      </div></div>`).join("") : `<div class="empty">Назначьте менеджеру в Китае роль во вкладке «Люди».</div>`}
+      </div></div>`).join("") : `<div class="empty">${esc(t("noSearches"))}</div>`}
       ${ruRows.length ? `<div class="tbl"><table><thead><tr><th>${esc(t("ru"))}</th><th class="num">${esc(t("rCreated"))}</th><th class="num">${esc(t("rReviewT"))}</th></tr></thead><tbody>
         ${ruRows.map(x => `<tr><td><b>${esc(nameOf(x.uid))}</b></td><td class="num">${x.created}</td><td class="num">${esc(dur(x.revT))}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
     </section>
-    ${dayCard([...people, ...ruPeople])}
+    ${dayCard(participants)}
   </div>`;
 }
 function dayCard(all) {
@@ -467,7 +463,7 @@ function dayCard(all) {
   const per = Array(24).fill(0); ev.forEach(e => per[hourOf(e.ts)]++);
   let gap = 0, gFrom = 0, gTo = 0; for (let i = 1; i < ev.length; i++) { const g = ev[i].ts - ev[i - 1].ts; if (g > gap) { gap = g; gFrom = ev[i - 1].ts; gTo = ev[i].ts; } }
   return `<section class="card"><h2>${esc(t("dayT"))}</h2><p class="sub">${esc(t("dayHint"))}</p>
-    <div class="grid"><div class="f"><label for="d-person">${esc(t("people"))}</label><select id="d-person" data-act="d-person">${all.map(u => `<option value="${esc(u)}" ${u === uid ? "selected" : ""}>${esc(nameOf(u))} · ${esc(t(roleOf(u)))}</option>`).join("")}</select></div>
+    <div class="grid"><div class="f"><label for="d-person">${esc(t("people"))}</label><select id="d-person" data-act="d-person">${all.map(u => `<option value="${esc(u)}" ${u === uid ? "selected" : ""}>${esc(nameOf(u))}</option>`).join("")}</select></div>
     <div class="f"><label for="d-day">Дата / 日期</label><input id="d-day" type="date" data-act="d-day" value="${esc(day)}"></div></div>
     <div class="hours">${per.map(n => `<div class="c ${n >= 2 ? "on" : n ? "on2" : ""}" title="${n}">${n ? `<span>${n}</span>` : ""}</div>`).join("")}</div>
     <div class="hlab">${per.map((_, h) => `<span>${h % 3 === 0 ? h : ""}</span>`).join("")}</div>
@@ -477,25 +473,22 @@ function dayCard(all) {
   </section>`;
 }
 
-/* ---------- люди ---------- */
-function peoplePage() {
-  const ids = [...new Set([...S.members.map(m => m.id), ...Object.keys(S.roles)])].filter(id => id !== S.myId);
-  const seen = Object.fromEntries(S.members.map(m => [m.id, m.lastSeen]));
-  return `<section class="card"><h2>${esc(t("peopleT"))}</h2><p class="sub">${esc(t("peopleSub"))} Поделитесь ссылкой на эту страницу с менеджерами (меню «Поделиться», право вносить изменения).</p>
-    ${ids.length ? `<div class="tbl"><table><tbody>${ids.map(id => `<tr><td><b>${esc(nameOf(id))}</b><div class="small muted">${seen[id] ? `${esc(t("lastSeen"))}: ${esc(fmtTime(seen[id]))}` : ""}</div></td>
-      <td style="width:190px"><select data-act="set-role" data-uid="${esc(id)}" aria-label="Роль">${["none", "ru", "cn"].map(r => `<option value="${r}" ${roleOf(id) === r ? "selected" : ""}>${esc(TX.ru[r])}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">Пока никто, кроме вас, страницу не открывал.</div>`}
-    <span class="status ${S.msg?.where === "people" ? S.msg.cls : ""}" role="status">${S.msg?.where === "people" ? esc(S.msg.text) : ""}</span>
-  </section>`;
-}
-
 /* ================================================================== */
 /*  Действия                                                           */
 /* ================================================================== */
-async function logEvent(reqId, type, note) { await S.db.collection("events").doc().set({ reqId, type, uid: S.myId, ts: Date.now(), ...(note ? { note: note.slice(0, 300) } : {}) }); }
-async function uploadFiles(input, max) {
-  if (!S.assets || !input || !input.files || !input.files.length) return [];
-  const out = []; for (const file of [...input.files].slice(0, max)) { const r = await S.assets.upload(file); out.push(r.id); } return out;
+function addEvent(batch, reqId, type, note) {
+  batch.create(S.db.collection("events").doc(), { reqId, type, uid: S.myId, ts: Date.now(), ...(note ? { note: note.slice(0, 300) } : {}) });
+}
+async function uploadFiles(files) {
+  if (!S.assets || !files?.length) return [];
+  const ids = [];
+  try {
+    for (const file of files) ids.push((await S.assets.upload(file)).id);
+    return ids;
+  } catch (error) {
+    await Promise.allSettled(ids.map(id => S.assets.delete(id)));
+    throw error;
+  }
 }
 function openReq(id) {
   if (S.optUnsub) { try { S.optUnsub(); } catch (e) {} S.optUnsub = null; }
@@ -503,7 +496,16 @@ function openReq(id) {
   if (id) S.optUnsub = S.db.collection(`requests/${id}/options`).onSnapshot(snap => { S.opts = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
   render(true); window.scrollTo(0, 0);
 }
-async function setReq(id, upd) { await S.db.doc("requests/" + id).update({ ...upd, updatedAt: Date.now() }); }
+function changeRequest(batch, request, update, expect = { status: request.status, optCount: request.optCount ?? null }) {
+  batch.update(S.db.doc("requests/" + request.id), { ...update, updatedAt: Date.now() }, expect);
+}
+async function transition(request, update, event, note) {
+  const batch = S.db.batch();
+  changeRequest(batch, request, update);
+  addEvent(batch, request.id, event, note);
+  await batch.commit();
+  S.msg = null;
+}
 async function act(fn, where) { if (S.busy) return; S.busy = true; render(true); try { await fn(); } catch (e) { S.msg = { where, cls: "err", text: t("errSave") }; } finally { S.busy = false; render(true); } }
 
 const HANDLERS = {
@@ -515,34 +517,72 @@ const HANDLERS = {
   back: () => openReq(null),
   create: () => {
     const f = S.oform; if (!f.title.trim()) { S.msg = { where: "new", cls: "err", text: t("errWhat") }; render(true); return; }
-    const input = document.getElementById("n-photos");
     act(async () => {
-      if (input && input.files.length) { S.msg = { where: "new", cls: "", text: t("upload") }; render(true); }
-      const photos = await uploadFiles(input, 6);
+      if (f.files?.length) { S.msg = { where: "new", cls: "", text: t("upload") }; render(true); }
+      const photos = await uploadFiles(f.files);
       const ref = S.db.collection("requests").doc(); const now = Date.now();
-      await ref.set({ title: f.title.trim().slice(0, 200), code: f.code.trim().slice(0, 60), qty: f.qty.trim().slice(0, 80), price: f.price.trim().slice(0, 80), details: f.details.trim().slice(0, 2000), link: f.link.trim().slice(0, 500), photos, status: "new", createdBy: S.myId, createdAt: now, updatedAt: now, reworks: 0, optCount: 0 });
-      await logEvent(ref.id, "created");
+      const batch = S.db.batch();
+      batch.create(ref, { title: f.title.trim().slice(0, 200), code: f.code.trim().slice(0, 60), qty: f.qty.trim().slice(0, 80), price: f.price.trim().slice(0, 80), details: f.details.trim().slice(0, 2000), link: f.link.trim().slice(0, 500), photos, status: "new", createdBy: S.myId, createdAt: now, updatedAt: now, reworks: 0, optCount: 0 });
+      addEvent(batch, ref.id, "created");
+      await batch.commit();
       S.oform = null; S.msg = null;
     }, "new");
   },
-  take: () => act(async () => { const r = S.reqs.find(x => x.id === S.open); await setReq(r.id, { status: "work", takenBy: S.myId, takenAt: r.takenAt || Date.now() }); await logEvent(r.id, "taken"); S.msg = null; }, "req"),
+  take: () => act(() => {
+    const r = S.reqs.find(x => x.id === S.open);
+    return transition(r, { status: "work", takenBy: S.myId, takenAt: r.takenAt || Date.now() }, "taken");
+  }, "req"),
   "add-opt": () => { S.form = { title: "", price: "", moq: "", lead: "", link: "", note: "" }; S.msg = null; render(true); setTimeout(() => document.getElementById("o-title")?.focus(), 30); },
   "close-opt": () => { S.form = null; render(true); },
   "save-opt": () => {
     const f = S.form; if (!f.title.trim()) { S.msg = { where: "opt", cls: "err", text: t("errOpt") }; render(true); return; }
-    const input = document.getElementById("o-photo"), id = S.open;
+    const id = S.open;
     act(async () => {
-      const [photo] = await uploadFiles(input, 1);
-      await S.db.collection(`requests/${id}/options`).doc().set({ title: f.title.trim().slice(0, 200), price: f.price.trim().slice(0, 60), moq: f.moq.trim().slice(0, 60), lead: f.lead.trim().slice(0, 60), link: f.link.trim().slice(0, 500), note: f.note.trim().slice(0, 1500), photo: photo || null, createdBy: S.myId, createdAt: Date.now() });
-      const r = S.reqs.find(x => x.id === id); await setReq(id, { optCount: (r.optCount || 0) + 1 });
-      await logEvent(id, "optAdded", f.title.trim());
+      const r = S.reqs.find(x => x.id === id);
+      const [photo] = await uploadFiles(f.files);
+      const batch = S.db.batch();
+      batch.create(S.db.collection(`requests/${id}/options`).doc(), { title: f.title.trim().slice(0, 200), price: f.price.trim().slice(0, 60), moq: f.moq.trim().slice(0, 60), lead: f.lead.trim().slice(0, 60), link: f.link.trim().slice(0, 500), note: f.note.trim().slice(0, 1500), photo: photo || null, createdBy: S.myId, createdAt: Date.now() });
+      changeRequest(batch, r, { optCount: (r.optCount || 0) + 1 }, { status: "work", optCount: r.optCount ?? null });
+      addEvent(batch, id, "optAdded", f.title.trim());
+      await batch.commit();
       S.form = null; S.msg = { where: "req", cls: "ok", text: t("saved") };
     }, "opt");
   },
-  "del-opt": (b) => act(async () => { const id = S.open; await S.db.doc(`requests/${id}/options/${b.dataset.id}`).delete(); const r = S.reqs.find(x => x.id === id); await setReq(id, { optCount: Math.max(0, (r.optCount || 1) - 1) }); }, "req"),
+  "clear-photos": (b) => {
+    if (S.busy) return;
+    const form = b.dataset.id === "n-photos" ? S.oform : S.form;
+    if (form) form.files = [];
+    render(true);
+  },
+  "delete-request-photo": (b) => act(async () => {
+    const r = S.reqs.find(x => x.id === S.open);
+    const id = b.dataset.photo;
+    if (!r?.photos?.includes(id)) return;
+    await S.db.doc("requests/" + r.id).update({ photos: r.photos.filter(photo => photo !== id) }, { photos: r.photos });
+    S.assets.delete(id).catch(() => {});
+    S.msg = null;
+  }, "req"),
+  "delete-option-photo": (b) => act(async () => {
+    const id = b.dataset.photo;
+    const option = S.opts.find(x => x.id === b.dataset.id);
+    if (option?.photo !== id) return;
+    await S.db.doc(`requests/${S.open}/options/${option.id}`).update({ photo: null }, { photo: id });
+    S.assets.delete(id).catch(() => {});
+    S.msg = null;
+  }, "req"),
+  "del-opt": (b) => act(async () => {
+    const r = S.reqs.find(x => x.id === S.open);
+    const option = S.opts.find(x => x.id === b.dataset.id);
+    const batch = S.db.batch();
+    batch.delete(S.db.doc(`requests/${r.id}/options/${option.id}`));
+    changeRequest(batch, r, { optCount: Math.max(0, (r.optCount || 1) - 1) }, { status: "work", optCount: r.optCount ?? null });
+    await batch.commit();
+    if (option.photo) S.assets.delete(option.photo).catch(() => {});
+  }, "req"),
   deliver: () => {
     if (!S.opts.length) { S.msg = { where: "req", cls: "err", text: t("errNoOpt") }; render(true); return; }
-    act(async () => { await setReq(S.open, { status: "review", deliveredAt: Date.now() }); await logEvent(S.open, "delivered"); S.msg = null; }, "req");
+    const r = S.reqs.find(x => x.id === S.open);
+    act(() => transition(r, { status: "review", deliveredAt: Date.now() }, "delivered"), "req");
   },
   why: (b, v) => { S.why = { kind: v, text: "" }; render(true); setTimeout(() => document.getElementById("why")?.focus(), 30); },
   "why-close": () => { S.why = null; render(true); },
@@ -551,39 +591,46 @@ const HANDLERS = {
     if (v === "rework" && !text) { document.getElementById("why")?.focus(); return; }
     act(async () => {
       const r = S.reqs.find(x => x.id === S.open), now = Date.now();
-      if (v === "done") { await setReq(r.id, { status: "done", reviewedAt: now, closedAt: now }); await logEvent(r.id, "accepted"); }
-      else if (v === "bad") { await setReq(r.id, { status: "bad", reviewedAt: now, closedAt: now, comment: text, commentZh: "" }); await logEvent(r.id, "rejected", text); }
-      else { await setReq(r.id, { status: "rework", reviewedAt: now, reworkAt: now, reworks: (r.reworks || 0) + 1, comment: text, commentZh: "" }); await logEvent(r.id, "reworked", text); }
+      if (v === "done") await transition(r, { status: "done", reviewedAt: now, closedAt: now }, "accepted");
+      else if (v === "bad") await transition(r, { status: "bad", reviewedAt: now, closedAt: now, comment: text, commentZh: "" }, "rejected", text);
+      else await transition(r, { status: "rework", reviewedAt: now, reworkAt: now, reworks: (r.reworks || 0) + 1, comment: text, commentZh: "" }, "reworked", text);
       S.why = null; S.msg = null;
     }, "req");
   },
-  "cancel-req": () => act(async () => { await setReq(S.open, { status: "off", closedAt: Date.now() }); await logEvent(S.open, "cancelled"); }, "req"),
+  "cancel-req": () => act(() => transition(S.reqs.find(x => x.id === S.open), { status: "off", closedAt: Date.now() }, "cancelled"), "req"),
   period: (b, v) => { S.rep.period = v; render(true); },
   "tr-req": () => translate("req"),
   "tr-comment": () => translate("comment"),
   "tr-opt": (b) => translate("opt", b.dataset.id)
 };
 
-/* Перевод через Claude: заявку — на китайский для менеджера в Китае, варианты — на русский */
 async function translate(kind, optId) {
-  if (!S.sample || S.trBusy) return;
+  if (!CAN_TRANSLATE || S.trBusy) return;
   const r = S.reqs.find(x => x.id === S.open); if (!r) return;
+  const option = kind === "opt" ? S.opts.find(x => x.id === optId) : null;
+  if (kind === "opt" && !option) return;
+  S.msg = null;
   S.trBusy = kind === "opt" ? optId : kind; render(true);
+  let translator;
   try {
+    translator = await window.Translator.create({
+      sourceLanguage: option ? "zh" : "ru",
+      targetLanguage: option ? "ru" : "zh",
+    });
     if (kind === "req") {
-      const out = await S.sample.json(`Переведи заявку на поиск товара с русского на упрощённый китайский для закупщика в Китае. Сохрани числа, размеры и названия брендов. Верни JSON {"title": "...", "details": "..."} без пояснений.\n\nНазвание: ${r.title}\nКоличество: ${r.qty || "-"}\nЖелаемая цена: ${r.price || "-"}\nПодробности: ${r.details || "-"}`);
-      const details = [out.details, r.qty ? `数量: ${r.qty}` : "", r.price ? `期望价格: ${r.price}` : ""].filter(Boolean).join("\n");
-      await setReq(r.id, { titleZh: String(out.title || "").slice(0, 300), detailsZh: details.slice(0, 3000) });
+      const title = await translator.translate(r.title);
+      const details = r.details ? await translator.translate(r.details) : "";
+      await S.db.doc("requests/" + r.id).update({ titleZh: title.slice(0, 300), detailsZh: details.slice(0, 3000) });
     } else if (kind === "comment") {
-      const out = await S.sample.json(`Переведи комментарий менеджера закупщику с русского на упрощённый китайский. Верни JSON {"text": "..."}.\n\n${r.comment}`);
-      await setReq(r.id, { commentZh: String(out.text || "").slice(0, 1000) });
+      const text = await translator.translate(r.comment);
+      await S.db.doc("requests/" + r.id).update({ commentZh: text.slice(0, 1000) }, { comment: r.comment });
     } else {
-      const o = S.opts.find(x => x.id === optId); if (!o) return;
-      const out = await S.sample.json(`Переведи найденный вариант товара с китайского на русский. Сохрани числа. Верни JSON {"title": "...", "note": "..."}.\n\nНазвание: ${o.title}\nКомментарий: ${o.note || "-"}`);
-      await S.db.doc(`requests/${r.id}/options/${optId}`).update({ titleRu: String(out.title || "").slice(0, 300), noteRu: String(out.note || "").slice(0, 2000) });
+      const title = await translator.translate(option.title);
+      const note = option.note ? await translator.translate(option.note) : "";
+      await S.db.doc(`requests/${r.id}/options/${optId}`).update({ titleRu: title.slice(0, 300), noteRu: note.slice(0, 2000) });
     }
   } catch (e) { S.msg = { where: "req", cls: "err", text: t("trNo") }; }
-  finally { S.trBusy = ""; render(true); }
+  finally { translator?.destroy(); S.trBusy = ""; render(true); }
 }
 
 function bindEvents() {
@@ -597,20 +644,22 @@ function bindEvents() {
     const el = e.target, bind = el.dataset.bind; if (!bind) return;
     const [obj, key] = bind.split("."); if (S[obj]) S[obj][key] = el.value;
   });
-  document.addEventListener("change", async e => {
+  document.addEventListener("change", e => {
     const el = e.target;
+    if (el.id === "n-photos" || el.id === "o-photo") {
+      const isRequest = el.id === "n-photos";
+      const form = isRequest ? S.oform : S.form;
+      if (form) form.files = [...el.files].slice(0, isRequest ? 6 : 1);
+      render(true);
+      return;
+    }
     if (el.dataset.act === "d-person") { S.rep.person = el.value; render(true); }
     else if (el.dataset.act === "d-day") { S.rep.day = el.value || dayKey(Date.now()); render(true); }
-    else if (el.dataset.act === "set-role") {
-      const roles = { ...S.roles }; if (el.value === "none") delete roles[el.dataset.uid]; else roles[el.dataset.uid] = el.value;
-      try { await S.db.doc("roles/main").set(roles); S.msg = { where: "people", cls: "ok", text: `${t("saved")}: ${nameOf(el.dataset.uid)} — ${TX.ru[el.value]}` }; }
-      catch (er) { S.msg = { where: "people", cls: "err", text: t("errSave") }; }
-      render(true);
-    }
   });
   document.addEventListener("submit", e => e.preventDefault());
   setInterval(() => render(), 60000); /* «ждёт N мин» и «без ответа > 24 ч» обновляются сами */
 }
 
-boot();
+boot().catch(() => gate("Нет связи с локальной базой", "Запустите сервер Trust Way и обновите страницу. 请启动 Trust Way 服务并刷新页面。"));
 </script>
+</html>
