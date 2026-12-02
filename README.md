@@ -16,3 +16,17 @@
 Чтобы программы работали отдельно от Claude, нужно заменить эти вызовы на свой сервер и базу данных.
 
 `nakladnaya.html` работает и сама по себе в браузере, кроме кнопок скачивания (они используют `downloads` из Claude).
+
+## Продакшен
+
+| Компонент | Где находится |
+|---|---|
+| Сайт CRM | [https://exportway.ru/](https://exportway.ru/). Состояние API и PostgreSQL проверяет [эндпоинт `/api/v1/health`](https://exportway.ru/api/v1/health). |
+| Панель управления | [Dokploy](http://exportway.ru:3000/). Через панель управляются развёртыванием и PostgreSQL. |
+| Сервер | [HOSTKEY](https://hostkey.ru/), публичный IPv4 `141.105.71.236`. |
+| Домен и DNS | `exportway.ru` зарегистрирован через REG.RU. Авторитетные DNS-серверы — `ns1.hostkey.ru` и `ns2.hostkey.ru`. |
+| Файлы | Backend настроен записывать новые вложения в Timeweb Cloud S3 под `attachments/`. Ранее сохранённые в PostgreSQL вложения читаются оттуда же. На 2 декабря 2026 года в S3 по префиксу `attachments/` объектов не было. Настройки бакета и доступа находятся в окружении `TrustWay → production → Backend` в Dokploy. |
+| База данных | Backend подключён к базе `trust_way` в PostgreSQL 17 через `db:5432` внутри своего Compose-стека. Отдельный сервис `TrustWay PostgreSQL` запущен, рабочий Backend к нему не подключён. |
+| Резервные копии | Dokploy ежедневно запускает бэкап базы `trust_way` из сервиса `db` в 03:00 МСК. Копии сохраняются в Timeweb Cloud S3, регион `ru-1`. Последний успешный бэкап завершился **2 декабря 2026 года в 03:00:36 МСК**. Файл `2026-12-02T00-00-00-104Z.sql.gz` (3 132 байта) найден в бакете. |
+| Telegram Mini App | [@exportway_bot](https://t.me/exportway_bot). |
+| Исходный код и деплой | Публичный репозиторий этой рабочей копии — [ZurabTW/Trust-Way-](https://github.com/ZurabTW/Trust-Way-). Продакшен развёрнут двумя Compose-стеками Dokploy из отдельных приватных репозиториев [Trust-Way/trustway-website](https://github.com/Trust-Way/trustway-website) и [Trust-Way/trustway-backend](https://github.com/Trust-Way/trustway-backend). В обоих репозиториях активны вебхуки GitHub на push. Автодеплой из `main` ранее проверен на обоих стеках. |
